@@ -160,3 +160,31 @@ def headline(
     for line, face in zip(lines, faces):
         draw.text((middle, y), line, font=face, fill=colour, anchor="ma")
         y += size * layout.headline_leading
+
+
+def line(
+    canvas: Image.Image,
+    words: str,
+    centre: float,
+    top: float,
+    size: float,
+    width: float,
+    *,
+    weight: str = "Regular",
+    font_path: str | None = None,
+    locale: str | None = None,
+    colour="white",
+    align: str = "centre",
+) -> float:
+    """One line at ``size`` pixels, shrunk until it is no wider than ``width``,
+    centred on ``centre`` (or starting there, with ``align="left"``). Returns
+    the size it was set at."""
+    draw = ImageDraw.Draw(canvas)
+    points = max(8, round(size))
+    face = font(font_path, points, weight, locale)
+    while points > 8 and draw.textlength(words, font=face) > width:
+        points -= 1
+        face = font(font_path, points, weight, locale)
+    anchor = "ma" if align == "centre" else "la"
+    draw.text((centre, top), words, font=face, fill=colour, anchor=anchor)
+    return points

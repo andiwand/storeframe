@@ -13,6 +13,10 @@ localized two-line headline above it, and can run a decoration across the whole
 gallery so the pictures read as one strip when swiped. It works on fastlane's
 folder layout, so it slots in between `snapshot`/`screengrab` and `deliver`/`supply`.
 
+From the same captures and design file it also draws the store's banners (Play's
+feature graphic, the App Store's product page header and search result image)
+and In-App Event media, and the frames around a store video.
+
 ![Sonnseite: the arc style, one dashed sun path across the whole gallery](https://raw.githubusercontent.com/andiwand/storeframe/main/docs/arc.jpg)
 
 It was built for the store listings of
@@ -44,7 +48,15 @@ storeframe frame design.json --platform android --captured ... --out ... --featu
 # a single picture
 storeframe one design.json capture.png framed.png --screen 01-path --platform ios
 
-storeframe devices          # the devices, platforms and styles there are
+# banners and In-App Event media, one folder per locale
+storeframe banners design.json --platform ios --captured fastlane/screenshots --out fastlane/banners
+storeframe banners design.json --platform android ... --only featureGraphic --swap 04-edit=04-edit-lite
+
+# overlays for a store video, one per beat of the design's "video" section
+storeframe video design.json --size play   --platform android --out video/        # 1080x1920, in a Pixel
+storeframe video design.json --size iphone --platform ios --device none --out preview/   # 886x1920, no device
+
+storeframe devices          # the devices, platforms, styles, drawings and sizes there are
 ```
 
 Each locale folder of the output is emptied first, so a renamed screen never
@@ -63,7 +75,29 @@ height where the previous one left it.
 **`arc`**: a dashed parabola spanning the whole gallery, with the sun rising in the
 first picture and the moon up in the last (see the top of this page).
 
+**`sketch`**: the `tabs` layout with thin line drawings in place of the dashed
+lines: a city, sound waves, a page and pencil, in a lighter shade of each
+picture's background.
+
+![OpenDocument Reader: the sketch style](https://raw.githubusercontent.com/andiwand/storeframe/main/docs/sketch.jpg)
+
 **`plain`**: the device centred, headline above, nothing else.
+
+### Line drawings
+
+A screen's `drawing` key puts a line drawing behind its device, in any style:
+
+| Drawing | | Drawing | |
+|---|---|---|---|
+| `city` | houses and towers on a ground line | `pdf` | a page marked with a highlighter |
+| `sound` | sound waves either side, a loudspeaker | `office` | a fan of pages |
+| `edit` | a page with a pencil | `search` | a magnifier and a page |
+| `new` | a blank page with a plus | `settings` | a cog |
+| `sheet` | a grid with a cell picked out | `dark` | a crescent moon and stars |
+
+The drawings are drawn in code rather than read from SVG files, so `storeframe`
+keeps Pillow as its only dependency. `storeframe.drawings` has the motifs
+(`skyline`, `page`, `speaker`, `waveform`, `moon`...) for drawings of your own.
 
 ## Devices and platforms
 
@@ -86,7 +120,60 @@ black glass versus metal, corner shape (near-circular on a Pixel, a continuous
 curve on an iPhone), punch hole or Dynamic Island, keys and SIM tray. Every
 measure is a fraction of the screen, so a device looks the same at any size.
 
-![Play feature graphic](https://raw.githubusercontent.com/andiwand/storeframe/main/docs/feature-graphic.jpg)
+## Banners and In-App Events
+
+![The Play feature graphic, the App Store search result image and an In-App Event card](https://raw.githubusercontent.com/andiwand/storeframe/main/docs/banners.jpg)
+
+`storeframe banners` draws one composition (two phones, the logo, the app's
+name and one line) at each size a store takes, with the key art inside the
+format's safe area and the background and drawing running to the edges:
+
+| Name | Size | Safe area | |
+|---|---|---|---|
+| `featureGraphic` | 1024×500 | the whole, less a margin | Google Play; also the video's cover |
+| `productPageHeader` | 3840×1646 (21:9) | 1646×661 at 1097, 493 | App Store, iOS 27 and later |
+| `searchResult` | 3840×2560 (3:2) | 2168×1030 at 836, 765 | App Store |
+| `universal` | 5244×2950 (16:9) | 1402×962 at 1921, 660 | App Store, serves both places |
+| `eventCard` | 3840×2160 (16:9) | lower part left clear | In-App Event card, JPEG |
+| `eventDetail` | 2160×3840 (9:16) | lower part left clear | In-App Event details page, JPEG |
+
+The sizes are from Apple's [creative asset specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications)
+and Play Console Help, as of December 2026. Every picture is RGB with no alpha.
+In-App Event media take no text, logos, borders or gradients, so the event
+pictures are three phones (one in the details page) on a flat colour with line
+drawings behind.
+
+`frame --feature-graphic` draws the banner when the design has a `banner`
+section, and the 0.1 one-phone layout otherwise.
+
+![The 0.1 feature graphic](https://raw.githubusercontent.com/andiwand/storeframe/main/docs/feature-graphic.jpg)
+
+## Store videos
+
+`storeframe video` draws, for each beat of the design's `video` section, the
+picture around the footage: background, drawing, the beat's caption in the
+headline's place and the device, with the device's screen left transparent
+(rounded corners, punch hole and Dynamic Island included). No capture is
+needed. `video.json` gives each beat's screen box, on even pixels, and an
+ffmpeg filter that scales the recording into it:
+
+```sh
+storeframe video design.json --size play --platform android --recording-size 720x1600 --out video/
+ffmpeg -i clip-01-home.mp4 -i video/overlay-01-home.png \
+       -filter_complex "$(jq -r '.beats[0].ffmpeg_filter' video/video.json)" -r 30 beat-01.mp4
+```
+
+| `--size` | | |
+|---|---|---|
+| `play` | 1080×1920 | YouTube, for Play's preview video |
+| `iphone` | 886×1920 | App Store app preview, iPhone 6.9" |
+| `ipad` | 1200×1600 | App Store app preview, iPad 13" |
+
+`--device none` leaves out the device: the footage fills the canvas below a
+caption band, with rounded corners, for app previews that should show the app
+and nothing drawn around it. `end.png` is the closing card (logo, name, a line,
+and with `--lite` the design's `pro_line`). `--caption "..." --screen 04-edit`
+draws one overlay without a `video` section.
 
 ## The design file
 
@@ -114,7 +201,7 @@ One JSON file per app describes its gallery:
 
 | Key | |
 |---|---|
-| `style` | `plain`, `arc` or `tabs` |
+| `style` | `plain`, `arc`, `tabs` or `sketch` |
 | `backgrounds` | named top/bottom gradient colours; a screen may also give a pair inline |
 | `screens` | in store order; `headline` per locale, one string per line (the first line light, the rest bold) |
 | `chips` | `tabs` style: tab colours by name at the top level, and a list of tab names on each screen |
@@ -122,6 +209,11 @@ One JSON file per app describes its gallery:
 | `fallback_locale` | used when a locale has no headline (`de-AT` tries `de` first); `en-US` by default |
 | `layouts`, `params` | per-kind overrides (`phone`, `tablet`, `iphone`, `ipad`, `feature`) of where things sit and of the style's numbers |
 | `options` | style switches, e.g. `{"moon": false}` for `arc` |
+| `drawing` | on a screen: the line drawing behind its device (see above) |
+| `brand` | `name`, `logo` (a file relative to the design; a square icon gets rounded corners) and `line` per locale, for the banners and the end card |
+| `banner` | `screens` (two: the phone behind, the phone in front), `background`, `drawing`, `line` |
+| `event` | `screens` (three: left, middle, right) and `background`; the first colour of the pair is used, flat |
+| `video` | `beats`: `name`, `caption` per locale, `seconds`, and `screen` to take its background, chips and drawing from (or its own); `end`: `background`, `drawing`, `line`, `pro_line`; `weights` for the captions (`["Bold"]` by default) |
 
 Hindi, Japanese and Chinese headlines are set in a system font: Noto
 (`fonts-noto-core`, `fonts-noto-cjk`) on Linux and the system fonts on macOS.
@@ -142,6 +234,9 @@ picture = storeframe.screenshot(
 picture.save("framed.png")
 
 report = storeframe.frame_directory(design, "ios", "fastlane/screenshots", "fastlane/framed")
+
+banner = storeframe.banners.banner(design, [home, edit], "searchResult", device="iphone-pro-max")
+storeframe.video.write(design, "video/", size=(886, 1920), kind="iphone", device=None)
 ```
 
 ## Development

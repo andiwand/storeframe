@@ -8,9 +8,9 @@ from storeframe import cli, devices, platforms
 from storeframe.design import Design
 
 SCREENS = [
-    {"name": "01-home", "background": "day", "chips": ["odt"],
+    {"name": "01-home", "background": "day", "chips": ["odt"], "drawing": "city",
      "headline": {"en-US": ["First line", "second line."], "de-DE": ["Erste Zeile", "zweite Zeile."]}},
-    {"name": "02-detail", "background": "night", "chips": [], "aliases": ["02-detail-lite"],
+    {"name": "02-detail", "background": "night", "chips": [], "aliases": ["02-detail-lite"], "drawing": "sound",
      "headline": {"en-US": ["Another", "screen."]}},
 ]
 
@@ -29,7 +29,7 @@ def capture(size=(1344 // 4, 2992 // 4)) -> Image.Image:
     return Image.new("RGB", size, "#e0e0e0")
 
 
-@pytest.mark.parametrize("style", ["plain", "arc", "tabs"])
+@pytest.mark.parametrize("style", ["plain", "arc", "tabs", "sketch"])
 @pytest.mark.parametrize("kind,device,canvas", [
     ("phone", "pixel-pro", (360, 640)),
     ("tablet", "pixel-tablet", (400, 640)),
@@ -155,3 +155,158 @@ def test_folders_without_captures_are_not_locales(tmp_path: Path):
     report = storeframe.frame_directory(design("plain"), "android", captured, out)
     assert [p.relative_to(out).as_posix() for p in report.written] == ["en-US/phone-01-home.png"]
     assert kept.exists()
+
+
+# -- 0.2: drawings, video, banners ------------------------------------------------
+
+from storeframe import banners, drawings
+from storeframe import video as videos
+
+BRAND = {"name": "Example Reader", "line": {"en-US": "Read anything.", "de-DE": "Lies alles."}}
+VIDEO = {
+    "beats": [
+        {"name": "01-open", "screen": "01-home", "seconds": 3, "caption": {"en-US": "Open anything"}},
+        {"name": "02-listen", "screen": "02-detail", "drawing": "sound", "caption": {"en-US": "Listen"}},
+    ],
+    "end": {"background": "day", "drawing": "city", "pro_line": {"en-US": "Some tools need Pro."}},
+}
+
+
+def full_design(style: str = "sketch", **extra) -> Design:
+    return design(style, brand=BRAND, video=VIDEO,
+                  banner={"screens": ["01-home", "02-detail"], "background": "day"},
+                  event={"screens": ["01-home", "02-detail", "01-home"], "background": "night"}, **extra)
+
+
+@pytest.mark.parametrize("name", sorted(drawings.SCENES))
+def test_every_drawing_draws(name):
+    canvas = Image.new("RGBA", (360, 640), "#3a6fb8")
+    drawings.draw(canvas, name, (110, 120, 330, 620))
+    assert canvas.getextrema()[0][1] > 0x3a     # something lighter than the background
+
+
+def test_unknown_drawing_is_an_error():
+    with pytest.raises(ValueError, match="unknown drawing"):
+        Design.from_dict({"screens": [{"name": "x", "drawing": "volcano"}]})
+
+
+def test_device_without_capture_has_a_screen_mask():
+    canvas = Image.new("RGBA", (400, 800), "white")
+    layout = storeframe.Layout(screen_top=0.1, screen_width=0.7, foot=0.05)
+    placed = devices.draw(canvas, None, "iphone-pro-max", layout)
+    mask = devices.screen_mask(canvas.size, "iphone-pro-max", placed.screen)
+    x0, y0, x1, y1 = placed.screen
+    assert mask.getpixel((round((x0 + x1) / 2), round((y0 + y1) / 2))) == 255
+    assert mask.getpixel((round(x0) + 1, round(y0) + 1)) == 0                    # the rounded corner
+    assert mask.getpixel((round((x0 + x1) / 2), round(y0 + (x1 - x0) * 0.07))) == 0   # the island
+
+
+@pytest.mark.parametrize("device,size", [("pixel-pro", (1080, 1920)), ("iphone-pro-max", (886, 1920)),
+                                         (None, (886, 1920)), (None, (1200, 1600))])
+def test_video_overlays(tmp_path: Path, device, size):
+    import json
+    manifest = videos.write(full_design(), tmp_path, size=size, kind="phone", device=device,
+                            recording_size=(720, 1600), lite=True)
+    assert [b["name"] for b in manifest["beats"]] == ["01-open", "02-listen"]
+    assert json.loads((tmp_path / "video.json").read_text()) == manifest
+    for beat in manifest["beats"]:
+        box = beat["screen"]
+        assert all(value % 2 == 0 for value in box.values())
+        assert box["x"] + box["w"] <= size[0] and box["y"] + box["h"] <= size[1]
+        assert f"scale={box['w']}:{box['h']}" in beat["ffmpeg_filter"]
+        with Image.open(tmp_path / beat["overlay"]) as overlay:
+            assert overlay.mode == "RGBA" and overlay.size == size
+            middle = (box["x"] + box["w"] // 2, box["y"] + box["h"] // 2)
+            assert overlay.getpixel(middle)[3] == 0                       # the footage shows here
+            assert overlay.getpixel((2, size[1] - 3))[3] == 255           # and not here
+    with Image.open(tmp_path / "end.png") as end:
+        assert end.mode == "RGB" and end.size == size
+
+
+def test_video_beat_takes_its_screen_and_overrides():
+    beats = videos.beats(full_design())
+    assert beats[0].background == full_design().screen("01-home").background
+    assert beats[0].drawing == "city" and beats[1].drawing == "sound"
+    assert beats[0].headline == {"en-US": ["Open anything"]}
+    assert beats[0].extra["seconds"] == 3
+
+
+def test_video_needs_beats():
+    with pytest.raises(ValueError, match="no video beats"):
+        videos.beats(design("plain"))
+
+
+def test_video_cli_single_caption(tmp_path: Path):
+    import json
+    spec = tmp_path / "design.json"
+    spec.write_text(json.dumps({"backgrounds": {"day": ["#5b9be0", "#3a6fb8"], "night": ["#000", "#111"]},
+                                "chips": {"odt": "#4bb3e8"}, "screens": SCREENS, "style": "sketch"}))
+    assert cli.main(["video", str(spec), "--size", "iphone", "--platform", "ios", "--device", "none",
+                     "--caption", "Hello", "--screen", "02-detail", "--out", str(tmp_path / "v")]) == 0
+    manifest = json.loads((tmp_path / "v" / "video.json").read_text())
+    assert manifest["beats"][0]["name"] == "02-detail" and manifest["beats"][0]["caption"] == ["Hello"]
+    assert not (tmp_path / "v" / "end.png").exists()
+
+
+@pytest.mark.parametrize("name", sorted(banners.FORMATS))
+def test_banner_formats(name):
+    fmt = banners.FORMATS[name]
+    shot = capture()
+    out = banners.banner(full_design(), [shot, shot], name, locale="de-DE")
+    assert out.mode == "RGB" and out.size == fmt.size
+    x0, y0, x1, y1 = fmt.safe
+    assert 0 <= x0 < x1 <= fmt.size[0] and 0 <= y0 < y1 <= fmt.size[1]
+
+
+def test_banner_safe_areas_match_apple():
+    assert banners.FORMATS["productPageHeader"].safe == (1097, 493, 2743, 1154)
+    assert banners.FORMATS["searchResult"].safe == (836, 765, 3004, 1795)
+    assert banners.FORMATS["universal"].safe == (1921, 660, 3323, 1622)
+
+
+def test_event_media_are_flat():
+    shot = capture((1320 // 4, 2868 // 4))
+    card = banners.event_card(full_design(), [shot, shot, shot])
+    detail = banners.event_detail(full_design(), [shot, shot, shot])
+    assert card.size == banners.EVENT_CARD and detail.size == banners.EVENT_DETAIL
+    for picture in (card, detail):
+        assert picture.mode == "RGB"
+        # no gradient: both bottom corners are the same flat colour as the top
+        assert picture.getpixel((1, 1)) == picture.getpixel((1, picture.height - 2))
+
+
+def test_banners_directory_and_swap(tmp_path: Path):
+    captured = tmp_path / "captured"
+    (captured / "en-US").mkdir(parents=True)
+    (captured / "de-DE").mkdir(parents=True)
+    capture().save(captured / "en-US" / "phone-01-home.png")
+    capture().save(captured / "en-US" / "phone-02-detail.png")
+    capture().save(captured / "en-US" / "phone-02-detail-lite.png")
+    capture().save(captured / "de-DE" / "phone-01-home.png")     # the rest from en-US
+    report = storeframe.banners_directory(full_design(), "android", captured, tmp_path / "out",
+                                          swap={"02-detail": "02-detail-lite"})
+    names = sorted(p.relative_to(tmp_path / "out").as_posix() for p in report.written)
+    assert "de-DE/featureGraphic.png" in names and "en-US/eventDetail.jpg" in names
+    assert len(names) == 12 and not report.skipped
+    from storeframe.batch import find_capture
+    folder = captured / "en-US"
+    assert find_capture(full_design(), "android", folder, "02-detail").name == "phone-02-detail.png"
+
+
+def test_frame_draws_the_banner_feature_graphic(tmp_path: Path):
+    captured = tmp_path / "captured" / "en-US"
+    captured.mkdir(parents=True)
+    capture().save(captured / "phone-01-home.png")
+    capture().save(captured / "phone-02-detail.png")
+    report = storeframe.frame_directory(full_design(), "android", tmp_path / "captured", tmp_path / "out",
+                                        feature_graphic=True)
+    assert any(p.name == "featureGraphic.png" for p in report.written)
+
+
+def test_logo_gets_round_corners(tmp_path: Path):
+    from storeframe import logo
+    Image.new("RGB", (100, 100), "red").save(tmp_path / "icon.png")
+    d = design("plain", brand={"logo": "icon.png"})
+    d.root = tmp_path
+    mark = logo.load(d)
+    assert mark.getpixel((0, 0))[3] == 0 and mark.getpixel((50, 50))[3] == 255

@@ -168,13 +168,21 @@ def place(canvas_size: tuple[int, int], capture_size: tuple[int, int], device: D
     return Placed(screen=screen, body=body)
 
 
-def draw(canvas: Image.Image, capture: Image.Image, device: Device | str, layout: Layout) -> Placed:
+def draw(canvas: Image.Image, capture: Image.Image | None, device: Device | str, layout: Layout,
+         capture_size: tuple[int, int] | None = None) -> Placed:
     """Composite the capture behind glass in a drawn body, with keys and a shadow.
 
-    ``canvas`` must be RGBA. Returns where the device was placed.
+    ``canvas`` must be RGBA. Without a capture the screen is left black, and
+    ``capture_size`` (or the device's own aspect) gives its shape; ``screen_mask``
+    then says where the screen is, for a video to show through. Returns where
+    the device was placed.
     """
     device = get(device)
-    placed = place(canvas.size, capture.size, device, layout)
+    if capture is not None:
+        capture_size = capture.size
+    elif capture_size is None:
+        capture_size = (round(device.aspect * 10000), 10000)
+    placed = place(canvas.size, capture_size, device, layout)
     screen, body = placed.screen, placed.body
     screen_width, screen_height = screen[2] - screen[0], screen[3] - screen[1]
     bezel = device.bezel * screen_width
@@ -229,12 +237,13 @@ def draw(canvas: Image.Image, capture: Image.Image, device: Device | str, layout
 
     # the black surround, then the glass
     layer.paste(Image.new("RGB", size, BODY), (0, 0), stencil(size, outset(face, rim)))
-    fitted = capture.convert("RGB").resize(
-        (round(screen_width), round(screen_height)), Image.LANCZOS).convert("RGBA")
     inside = here(screen)
-    at = (round(inside[0]), round(inside[1]))
-    layer.paste(fitted, at, stencil(size, face).crop(
-        (at[0], at[1], at[0] + fitted.width, at[1] + fitted.height)))
+    if capture is not None:
+        fitted = capture.convert("RGB").resize(
+            (round(screen_width), round(screen_height)), Image.LANCZOS).convert("RGBA")
+        at = (round(inside[0]), round(inside[1]))
+        layer.paste(fitted, at, stencil(size, face).crop(
+            (at[0], at[1], at[0] + fitted.width, at[1] + fitted.height)))
 
     # A hairline where the glass meets the surround, so a dark screen doesn't
     # merge with the black border.
@@ -243,18 +252,7 @@ def draw(canvas: Image.Image, capture: Image.Image, device: Device | str, layout
     layer.paste(Image.new("RGB", size, "white"), (0, 0),
                 halo.point(lambda level: level * GLASS // 255))
 
-    middle = (inside[0] + inside[2]) / 2
-    pen = ImageDraw.Draw(layer)
-    if device.hole:
-        across = device.hole * screen_width
-        top = inside[1] + device.hole_top * screen_width
-        pen.ellipse((middle - across / 2, top, middle + across / 2, top + across), fill=BODY)
-    if device.island:
-        island_width, island_height = (share * screen_width for share in device.island)
-        top = inside[1] + device.island_top * screen_width
-        pen.rounded_rectangle(
-            (middle - island_width / 2, top, middle + island_width / 2, top + island_height),
-            radius=island_height / 2, fill=BODY)
+    cutouts(ImageDraw.Draw(layer), device, inside, BODY)
 
     shadow = Image.new("RGBA", size, (0, 0, 0, 0))
     shadow.paste(Image.new("RGB", size, SHADOW[:3]), (0, 0),
@@ -265,3 +263,35 @@ def draw(canvas: Image.Image, capture: Image.Image, device: Device | str, layout
     canvas.alpha_composite(layer, origin)
 
     return placed
+
+
+def cutouts(pen: ImageDraw.ImageDraw, device: Device, screen: Box, fill) -> None:
+    """The punch hole or Dynamic Island, drawn over the screen."""
+    screen_width = screen[2] - screen[0]
+    middle = (screen[0] + screen[2]) / 2
+    if device.hole:
+        across = device.hole * screen_width
+        top = screen[1] + device.hole_top * screen_width
+        pen.ellipse((middle - across / 2, top, middle + across / 2, top + across), fill=fill)
+    if device.island:
+        island_width, island_height = (share * screen_width for share in device.island)
+        top = screen[1] + device.island_top * screen_width
+        pen.rounded_rectangle(
+            (middle - island_width / 2, top, middle + island_width / 2, top + island_height),
+            radius=island_height / 2, fill=fill)
+
+
+def screen_mask(size: tuple[int, int], device: Device | str | None, screen: Box,
+                corner: float | None = None) -> Image.Image:
+    """Where the screen shows, as an L mask: the rounded glass less the hairline
+    at its edge and the camera cutout. With no device, a plain rounded rectangle
+    whose corner radius is ``corner`` (a fraction of the screen's width)."""
+    screen_width = screen[2] - screen[0]
+    if device is None:
+        return stencil(size, squircle(screen, (corner or 0.0) * screen_width, 5.0))
+    device = get(device)
+    face = squircle(screen, device.corner * screen_width, device.corner_easing)
+    hair = max(1.0, screen_width * 0.0012)
+    mask = stencil(size, outset(face, -hair))
+    cutouts(ImageDraw.Draw(mask), device, screen, 0)
+    return mask

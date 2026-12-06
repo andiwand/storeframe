@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
-from .batch import Report, frame_directory
+from . import banners, drawings, video
+from .batch import Report, banners_directory, frame_directory
 from .design import Design, Screen
 from .devices import DEVICES, Device
 from .layout import Layout
@@ -18,7 +19,11 @@ __all__ = [
     "Report",
     "Screen",
     "__version__",
+    "banners",
+    "banners_directory",
+    "drawings",
     "feature_graphic",
     "frame_directory",
     "screenshot",
+    "video",
 ]

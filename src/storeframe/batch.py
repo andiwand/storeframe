@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import platforms, render
+from . import banners, platforms, render
 from .design import Design
 
 
@@ -87,14 +87,132 @@ def frame_directory(
                     and where.kind == next(iter(platforms.get(platform)))):
                 feature_source = path
 
-        if feature_graphic and feature_source is not None:
+        if feature_graphic and design.banner:
+            # the two-phone banner, when the design has one
+            picture = banner_pictures(design, platform, captured, locale, ["featureGraphic"]).get(
+                "featureGraphic")
+            if picture is None:
+                report.skipped.append((folder, "no captures for the feature graphic's screens"))
+        elif feature_graphic and feature_source is not None:
             with Image.open(feature_source) as shot:
                 picture = render.feature_graphic(shot.convert("RGB"), design, design.screens[0],
                                                  locale=locale)
+        else:
+            picture = None
+        if picture is not None:
             destination = target / f"{platforms.FEATURE_GRAPHIC_NAME}.png"
             picture.save(destination, optimize=True)
             report.written.append(destination)
             if progress:
                 progress(destination)
 
+    return report
+
+
+def find_capture(design: Design, platform: str, folder: Path, name: str) -> Path | None:
+    """The capture of screen ``name`` in ``folder`` from the platform's phone,
+    matched by name exactly (``04-edit`` does not take ``04-edit-lite``)."""
+    phone = next(iter(platforms.get(platform)))
+    best = None
+    for path in sorted(folder.glob("*.png"), reverse=True):
+        stem = path.stem
+        if not (stem == name or stem.endswith(("-" + name, "_" + name))):
+            continue
+        with Image.open(path) as shot:
+            if platforms.detect(platform, stem, shot.size).kind == phone:
+                return path
+        best = best or path
+    return best
+
+
+def captures_for(design: Design, platform: str, captured: Path, locale: str,
+                 names: list[str]) -> list[Image.Image] | None:
+    """The captures of ``names`` for a locale, falling back on the fallback locale's."""
+    found = []
+    for name in names:
+        path = None
+        for folder in (captured / locale, captured / design.fallback_locale):
+            if folder.is_dir():
+                path = find_capture(design, platform, folder, name)
+                if path:
+                    break
+        if path is None:
+            return None
+        with Image.open(path) as shot:
+            found.append(shot.convert("RGB"))
+    return found
+
+
+PHONE_DEVICE = {name: next(iter(targets.values())).device for name, targets in platforms.PLATFORMS.items()}
+
+
+def banner_pictures(design: Design, platform: str, captured: str | Path, locale: str,
+                    which: list[str], swap: dict[str, str] | None = None) -> dict[str, Image.Image]:
+    """The banners and event pictures named in ``which``, for one locale. A
+    picture whose captures are missing is left out."""
+    captured = Path(captured)
+    swap = swap or {}
+    device = PHONE_DEVICE[platform]
+    pictures: dict[str, Image.Image] = {}
+
+    def names(section: dict, count: int) -> list[str]:
+        listed = section.get("screens") or [screen.name for screen in design.screens[:count]]
+        return [swap.get(name, name) for name in listed]
+
+    wanted_banners = [name for name in which if name in banners.FORMATS]
+    if wanted_banners:
+        shots = captures_for(design, platform, captured, locale, names(design.banner, 2))
+        if shots:
+            for name in wanted_banners:
+                pictures[name] = banners.banner(design, shots, name, device=device, locale=locale)
+    wanted_events = [name for name in which if name in banners.DRAWERS]
+    if wanted_events:
+        shots = captures_for(design, platform, captured, locale, names(design.event, 3))
+        if shots:
+            for name in wanted_events:
+                pictures[name] = banners.DRAWERS[name](design, shots, device=device)
+    return pictures
+
+
+BANNERS = [*banners.FORMATS, *banners.DRAWERS]
+
+
+def banners_directory(
+    design: Design,
+    platform: str,
+    captured: str | Path,
+    out: str | Path,
+    *,
+    locales: Iterable[str] | None = None,
+    which: Iterable[str] | None = None,
+    swap: dict[str, str] | None = None,
+    progress: Callable[[Path], None] | None = None,
+) -> Report:
+    """Draw banners and event pictures into ``out/<locale>/``: PNG, except the
+    event pictures, which are JPEG. Nothing is emptied first."""
+    captured, out = Path(captured), Path(out)
+    which = list(which or BANNERS)
+    unknown = set(which) - set(BANNERS)
+    if unknown:
+        raise ValueError(f"unknown banner {', '.join(sorted(unknown))}; one of {', '.join(BANNERS)}")
+    report = Report()
+    for locale in (list(locales) if locales is not None else discover_locales(captured)):
+        pictures = banner_pictures(design, platform, captured, locale, which, swap)
+        for name in which:
+            if name not in pictures:
+                report.skipped.append((captured / locale, f"{name}: captures missing"))
+        if not pictures:
+            continue
+        target = out / locale
+        target.mkdir(parents=True, exist_ok=True)
+        for name, picture in pictures.items():
+            if name in banners.DRAWERS:
+                destination = target / f"{name}.jpg"
+                picture.save(destination, quality=90, optimize=True, progressive=True)
+            else:
+                destination = target / f"{name}.png"
+                picture.save(destination, optimize=True)
+            report.written.append(destination)
+            if progress:
+                progress(destination)
     return report
