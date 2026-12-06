@@ -242,10 +242,13 @@ def test_video_cli_single_caption(tmp_path: Path):
     spec.write_text(json.dumps({"backgrounds": {"day": ["#5b9be0", "#3a6fb8"], "night": ["#000", "#111"]},
                                 "chips": {"odt": "#4bb3e8"}, "screens": SCREENS, "style": "sketch"}))
     assert cli.main(["video", str(spec), "--size", "iphone", "--platform", "ios", "--device", "none",
-                     "--caption", "Hello", "--screen", "02-detail", "--out", str(tmp_path / "v")]) == 0
+                     "--recording-size", "1320x2868", "--caption", "Hello", "--screen", "02-detail",
+                     "--out", str(tmp_path / "v")]) == 0
     manifest = json.loads((tmp_path / "v" / "video.json").read_text())
     assert manifest["beats"][0]["name"] == "02-detail" and manifest["beats"][0]["caption"] == ["Hello"]
     assert not (tmp_path / "v" / "end.png").exists()
+    # without the recording's shape the footage would be stretched
+    assert cli.main(["video", str(spec), "--size", "play", "--caption", "Hi", "--out", str(tmp_path / "w")]) == 2
 
 
 @pytest.mark.parametrize("name", sorted(banners.FORMATS))
@@ -310,3 +313,39 @@ def test_logo_gets_round_corners(tmp_path: Path):
     d.root = tmp_path
     mark = logo.load(d)
     assert mark.getpixel((0, 0))[3] == 0 and mark.getpixel((50, 50))[3] == 255
+
+
+def test_banners_without_event_section_skip_the_event(tmp_path: Path):
+    captured = tmp_path / "captured" / "en-US"
+    captured.mkdir(parents=True)
+    capture().save(captured / "phone-01-home.png")
+    capture().save(captured / "phone-02-detail.png")
+    d = design("sketch", brand=BRAND)                  # two screens, no event section
+    report = storeframe.banners_directory(d, "android", tmp_path / "captured", tmp_path / "out")
+    assert sorted(p.stem for p in report.written) == sorted(banners.FORMATS)
+    with pytest.raises(ValueError, match="three screens"):
+        storeframe.banners_directory(d, "android", tmp_path / "captured", tmp_path / "out",
+                                     which=["eventCard"])
+
+
+def test_find_capture_wants_a_phone_and_knows_aliases(tmp_path: Path):
+    from storeframe.batch import captures_for, find_capture
+    de, en = tmp_path / "de-DE", tmp_path / "en-US"
+    de.mkdir()
+    en.mkdir()
+    capture((1600 // 4, 2560 // 4)).save(de / "tablet-01-home.png")
+    capture().save(en / "phone-01-home.png")
+    assert find_capture(design("plain"), "android", de, "01-home") is None
+    assert len(captures_for(design("plain"), "android", tmp_path, "de-DE", ["01-home"])) == 1
+    capture().save(de / "phone-02-detail-lite.png")            # a folder of the free app's captures
+    assert find_capture(design("plain"), "android", de, "02-detail").name == "phone-02-detail-lite.png"
+    capture().save(de / "phone-02-detail.png")                 # the screen's own name wins
+    assert find_capture(design("plain"), "android", de, "02-detail").name == "phone-02-detail.png"
+
+
+def test_bare_hole_stays_inside_its_box(tmp_path: Path):
+    made = videos.overlay(full_design(), videos.beats(full_design())[0], size=(1080, 1920), kind="phone",
+                          device=None, locale="en-US", recording_size=(720, 1600))
+    x, y, w, h = made.screen
+    middle = y + h // 2
+    assert made.image.getpixel((x - 1, middle))[3] == 255 and made.image.getpixel((x + w, middle))[3] == 255

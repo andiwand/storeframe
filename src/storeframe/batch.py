@@ -110,19 +110,23 @@ def frame_directory(
 
 
 def find_capture(design: Design, platform: str, folder: Path, name: str) -> Path | None:
-    """The capture of screen ``name`` in ``folder`` from the platform's phone,
-    matched by name exactly (``04-edit`` does not take ``04-edit-lite``)."""
+    """The phone capture of screen ``name`` in ``folder``: by its name exactly
+    (``04-edit`` does not take ``04-edit-lite``), else by one of the screen's
+    aliases, so a folder of the free app's captures serves too."""
+    try:
+        wanted = [name, *(alias for alias in design.screen(name).aliases if alias != name)]
+    except KeyError:
+        wanted = [name]
     phone = next(iter(platforms.get(platform)))
-    best = None
-    for path in sorted(folder.glob("*.png"), reverse=True):
-        stem = path.stem
-        if not (stem == name or stem.endswith(("-" + name, "_" + name))):
-            continue
-        with Image.open(path) as shot:
-            if platforms.detect(platform, stem, shot.size).kind == phone:
-                return path
-        best = best or path
-    return best
+    for candidate in wanted:
+        for path in sorted(folder.glob("*.png"), reverse=True):
+            stem = path.stem
+            if not (stem == candidate or stem.endswith(("-" + candidate, "_" + candidate))):
+                continue
+            with Image.open(path) as shot:
+                if platforms.detect(platform, stem, shot.size).kind == phone:
+                    return path
+    return None
 
 
 def captures_for(design: Design, platform: str, captured: Path, locale: str,
@@ -167,7 +171,10 @@ def banner_pictures(design: Design, platform: str, captured: str | Path, locale:
                 pictures[name] = banners.banner(design, shots, name, device=device, locale=locale)
     wanted_events = [name for name in which if name in banners.DRAWERS]
     if wanted_events:
-        shots = captures_for(design, platform, captured, locale, names(design.event, 3))
+        listed = names(design.event, 3)
+        if len(listed) != 3:
+            raise ValueError(f"the event pictures take three screens; event.screens names {len(listed)}")
+        shots = captures_for(design, platform, captured, locale, listed)
         if shots:
             for name in wanted_events:
                 pictures[name] = banners.DRAWERS[name](design, shots, device=device)
@@ -189,9 +196,12 @@ def banners_directory(
     progress: Callable[[Path], None] | None = None,
 ) -> Report:
     """Draw banners and event pictures into ``out/<locale>/``: PNG, except the
-    event pictures, which are JPEG. Nothing is emptied first."""
+    event pictures, which are JPEG. Nothing is emptied first. By default every
+    banner, and the event pictures if the design has an ``event`` section."""
     captured, out = Path(captured), Path(out)
-    which = list(which or BANNERS)
+    if which is None:
+        which = [name for name in BANNERS if name in banners.FORMATS or design.event]
+    which = list(which)
     unknown = set(which) - set(BANNERS)
     if unknown:
         raise ValueError(f"unknown banner {', '.join(sorted(unknown))}; one of {', '.join(BANNERS)}")

@@ -53,8 +53,8 @@ storeframe banners design.json --platform ios --captured fastlane/screenshots --
 storeframe banners design.json --platform android ... --only featureGraphic --swap 04-edit=04-edit-lite
 
 # overlays for a store video, one per beat of the design's "video" section
-storeframe video design.json --size play   --platform android --out video/        # 1080x1920, in a Pixel
-storeframe video design.json --size iphone --platform ios --device none --out preview/   # 886x1920, no device
+storeframe video design.json --size play   --platform android --recording-size 720x1600 --out video/
+storeframe video design.json --size iphone --platform ios --device none --recording-size 1320x2868 --out preview/
 
 storeframe devices          # the devices, platforms, styles, drawings and sizes there are
 ```
@@ -143,6 +143,11 @@ In-App Event media take no text, logos, borders or gradients, so the event
 pictures are three phones (one in the details page) on a flat colour with line
 drawings behind.
 
+The event pictures are drawn when the design has an `event` section (or when
+asked for with `--only`). A screen's capture is found by its name, else by one
+of its aliases, so a folder of the free app's captures works as it is; `--swap
+04-edit=04-edit-lite` picks the free app's capture where both are present.
+
 `frame --feature-graphic` draws the banner when the design has a `banner`
 section, and the 0.1 one-phone layout otherwise.
 
@@ -154,8 +159,10 @@ section, and the 0.1 one-phone layout otherwise.
 picture around the footage: background, drawing, the beat's caption in the
 headline's place and the device, with the device's screen left transparent
 (rounded corners, punch hole and Dynamic Island included). No capture is
-needed. `video.json` gives each beat's screen box, on even pixels, and an
-ffmpeg filter that scales the recording into it:
+needed, but the recording's size is (`--recording-size`): the screen box takes
+its shape, so the footage is scaled without stretching. `video.json` gives each
+beat's screen box, on even pixels, and an ffmpeg filter that scales the
+recording into it:
 
 ```sh
 storeframe video design.json --size play --platform android --recording-size 720x1600 --out video/

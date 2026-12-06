@@ -142,6 +142,9 @@ def _banner_drawing(canvas: Image.Image, fmt: Format, scene: str | None, phones:
     """The drawing around the safe area: a skyline on the ground, motifs either side."""
     if not scene:
         return
+    if scene not in drawings.SCENES:
+        raise ValueError(f"unknown banner drawing {scene!r}; one of {', '.join(drawings.SCENES)}, "
+                         "or false for none")
     width, height = canvas.size
     x0, y0, x1, y1 = fmt.safe
     unit = (y1 - y0) * 0.11

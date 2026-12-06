@@ -78,10 +78,15 @@ def beats(design: Design) -> list[Screen]:
         raise ValueError("the design has no video beats (a \"video\": {\"beats\": [...]} section)")
     palette = design.chips
     screens = []
-    for entry in entries:
+    for number, entry in enumerate(entries, 1):
+        if "name" not in entry:
+            raise ValueError(f"video beat {number} has no name")
         merged: dict[str, Any] = {}
         if "screen" in entry:
-            base = design.screen(entry["screen"])
+            try:
+                base = design.screen(entry["screen"])
+            except KeyError:
+                raise ValueError(f"video beat {entry['name']}: no screen {entry['screen']!r}") from None
             merged.update(background=list(base.background), chips=base.chips, drawing=base.drawing)
         merged.update({k: v for k, v in entry.items() if k not in ("screen", "caption", "seconds")})
         merged["headline"] = entry.get("caption", {})
@@ -138,7 +143,8 @@ def _bare(design: Design, screen: Screen, *, size, locale, recording_size, weigh
     x, y, w, h = even_box((left, top, left + footage_width, top + footage_height))
 
     canvas = gradient(size, *screen.background)
-    render.punch(canvas, devices.screen_mask(size, None, (x, y, x + w, y + h), BARE_CORNER))
+    # the hole a pixel inside the box, so its soft edge never shows past the footage
+    render.punch(canvas, devices.screen_mask(size, None, (x + 1, y + 1, x + w - 1, y + h - 1), BARE_CORNER))
     caption = design.lines(screen, locale)
     text.headline(canvas, caption, layout, font_path=design.font, weights=weights, locale=locale)
     return Overlay(screen.name, canvas, (x, y, w, h), caption, screen.extra.get("seconds"))

@@ -72,10 +72,14 @@ def _video(args: argparse.Namespace) -> int:
     if len(size) != 2:
         raise ValueError("no --size, and the design's video section gives none")
     screens = None
+    if args.recording_size is None:
+        raise ValueError("--recording-size is needed: the footage is scaled to the screen box, so the box "
+                         "takes the recording's shape")
     if args.caption:
         # one overlay, captioned on the command line, styled like a screen of the design
-        from .design import screen_from
-        base = design.screen(args.screen) if args.screen else design.screens[0]
+        from .design import DEFAULT_BACKGROUND, Screen, screen_from
+        base = design.screen(args.screen) if args.screen else (
+            design.screens[0] if design.screens else Screen("caption", DEFAULT_BACKGROUND))
         entry = {"name": args.name or base.name, "background": list(base.background), "chips": base.chips,
                  "drawing": base.drawing, "headline": {args.locale or design.fallback_locale: [args.caption]}}
         screens = [screen_from(entry, design.backgrounds, design.chips)]
@@ -92,6 +96,8 @@ def _video(args: argparse.Namespace) -> int:
 
 def _banners(args: argparse.Namespace) -> int:
     design = Design.load(args.design)
+    if any("=" not in pair for pair in args.swap or []):
+        raise ValueError("--swap takes SCREEN=OTHER, e.g. 04-edit=04-edit-lite")
     swap = dict(pair.split("=", 1) for pair in args.swap or [])
     report = banners_directory(design, args.platform, args.captured, args.out, locales=args.locale,
                                which=args.only, swap=swap,
@@ -166,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     video.add_argument("--device", choices=[*sorted(devices.DEVICES), "none"],
                        help="device body, or none for the footage under a caption band")
     video.add_argument("--recording-size", type=_size, metavar="WxH",
-                       help="the recording's size, for its aspect (default: the device's)")
+                       help="the recording's size; the screen box takes its shape (required)")
     video.add_argument("--locale")
     video.add_argument("--lite", action="store_true", help="add the end card's pro_line")
     video.add_argument("--no-end", action="store_true", help="no end card")
