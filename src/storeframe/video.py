@@ -10,14 +10,19 @@ ffmpeg can scale a recording into the box and put the overlay over it:
 No capture is needed. With no device (``device=None``) the footage fills most
 of the canvas under a caption band, for stores that want nothing drawn around
 an app preview. The end card is a still: the logo, the name, a line and, for
-the free app, the line on what needs a purchase.
+the free app, the line on what needs a purchase, set smaller and fainter
+(``pro_size`` of the width, ``pro_weight``, ``pro_opacity``). With a
+``start`` section a start card opens the video: the end card without that
+line.
 
     "video": {
       "weights": ["Bold"],
       "beats": [{"name": "01-home", "screen": "01-recents", "seconds": 3,
                  "caption": {"en-US": "All your documents"}}, ...],
       "end": {"background": "blue", "drawing": "city", "seconds": 3,
-              "line": {"en-US": "..."}, "pro_line": {"en-US": "Some tools need Pro."}}
+              "line": {"en-US": "..."}, "pro_line": {"en-US": "Some tools need Pro."},
+              "pro_size": 0.032, "pro_weight": "Regular", "pro_opacity": 0.75},
+      "start": {"seconds": 1.2}
     }
 
 A beat takes its background, chips and drawing from ``screen``, unless it
@@ -175,9 +180,10 @@ def end_card(design: Design, *, size: tuple[int, int], locale: str, lite: bool =
 
     icon = width * float(end.get("logo_width", 0.32))
     name_size, line_size = width * 0.075, width * 0.048
+    pro_size = width * float(end.get("pro_size", 0.048))
     gap = width * 0.06
     block = ((icon + gap) if mark else 0) + (name_size * 1.25 if name else 0) \
-        + (line_size * 1.3 if line else 0) + (line_size * 2.0 if pro else 0)
+        + (line_size * 1.3 if line else 0) + (line_size * 0.7 + pro_size * 1.3 if pro else 0)
     y = (height - block) / 2
     if mark:
         logo.paste(canvas, mark, width / 2, y, icon)
@@ -190,8 +196,9 @@ def end_card(design: Design, *, size: tuple[int, int], locale: str, lite: bool =
         text.line(canvas, line, width / 2, y, line_size, width * 0.86, font_path=design.font, locale=locale)
         y += line_size * 1.3
     if pro:
-        text.line(canvas, pro, width / 2, y + line_size * 0.7, line_size, width * 0.86,
-                  font_path=design.font, locale=locale)
+        text.line(canvas, pro, width / 2, y + line_size * 0.7, pro_size, width * 0.86,
+                  weight=end.get("pro_weight", "Regular"), font_path=design.font, locale=locale,
+                  opacity=float(end.get("pro_opacity", 1.0)))
     return canvas.convert("RGB")
 
 
@@ -232,6 +239,11 @@ def write(
             "screen": {"x": x, "y": y, "w": w, "h": h},
             "ffmpeg_filter": made.ffmpeg_filter(),
         })
+    if "start" in design.video and (design.brand or design.video.get("end")):
+        card = end_card(design, size=size, locale=locale, lite=False)
+        path = out / "start.png"
+        card.save(path, optimize=True)
+        manifest["start"] = {"image": path.name, "seconds": (design.video["start"] or {}).get("seconds")}
     if end and (design.brand or design.video.get("end")):
         card = end_card(design, size=size, locale=locale, lite=lite)
         path = out / "end.png"

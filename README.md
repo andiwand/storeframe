@@ -227,7 +227,7 @@ One JSON file per app describes its gallery:
 | `brand` | `name`, `logo` (a file relative to the design; a square icon gets rounded corners) and `line` per locale, for the banners and the end card |
 | `banner` | `screens` (two: the phone behind, the phone in front), `background`, `drawing`, `line` |
 | `event` | `screens` (three: left, middle, right) and `background`; the first colour of the pair is used, flat |
-| `video` | `beats`: `name`, `caption` per locale, `seconds`, and `screen` to take its background, chips and drawing from (or its own); `end`: `background`, `drawing`, `line`, `pro_line`; `weights` for the captions (`["Bold"]` by default) |
+| `video` | `beats`: `name`, `caption` per locale, `seconds`, and `screen` to take its background, chips and drawing from (or its own); `end`: `background`, `drawing`, `line`, `pro_line`, and `pro_size` (of the width, 0.048), `pro_weight`, `pro_opacity` for it; `start`: `seconds`, for a start card (the end card without `pro_line`, written as `start.png`); `weights` for the captions (`["Bold"]` by default) |
 
 Hindi, Japanese and Chinese headlines are set in a system font: Noto
 (`fonts-noto-core`, `fonts-noto-cjk`) on Linux and the system fonts on macOS.

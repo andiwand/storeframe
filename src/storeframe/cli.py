@@ -105,8 +105,9 @@ def _video(args: argparse.Namespace) -> int:
     for beat in manifest["beats"]:
         box = beat["screen"]
         print(f"{Path(args.out) / beat['overlay']}  screen {box['w']}x{box['h']} at {box['x']},{box['y']}")
-    if "end" in manifest:
-        print(Path(args.out) / manifest["end"]["image"])
+    for card in ("start", "end"):
+        if card in manifest:
+            print(Path(args.out) / manifest[card]["image"])
     return 0
 
 

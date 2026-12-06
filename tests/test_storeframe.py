@@ -159,7 +159,7 @@ def test_folders_without_captures_are_not_locales(tmp_path: Path):
 
 # -- 0.2: drawings, video, banners ------------------------------------------------
 
-from storeframe import banners, drawings
+from storeframe import banners, drawings, text
 from storeframe import video as videos
 
 BRAND = {"name": "Example Reader", "line": {"en-US": "Read anything.", "de-DE": "Lies alles."}}
@@ -172,8 +172,8 @@ VIDEO = {
 }
 
 
-def full_design(style: str = "sketch", **extra) -> Design:
-    return design(style, brand=BRAND, video=VIDEO,
+def full_design(style: str = "sketch", video=None, **extra) -> Design:
+    return design(style, brand=BRAND, video=video or VIDEO,
                   banner={"screens": ["01-home", "02-detail"], "background": "day"},
                   event={"screens": ["01-home", "02-detail", "01-home"], "background": "night"}, **extra)
 
@@ -221,6 +221,29 @@ def test_video_overlays(tmp_path: Path, device, size):
             assert overlay.getpixel((2, size[1] - 3))[3] == 255           # and not here
     with Image.open(tmp_path / "end.png") as end:
         assert end.mode == "RGB" and end.size == size
+
+
+def test_video_start_card_and_quiet_pro_line(tmp_path: Path):
+    from PIL import ImageChops
+    video = {**VIDEO, "start": {"seconds": 1.2},
+             "end": {**VIDEO["end"], "pro_size": 0.032, "pro_weight": "Light", "pro_opacity": 0.75}}
+    made = full_design(video=video)
+    manifest = videos.write(made, tmp_path, size=(1080, 1920), kind="phone", device=None,
+                            recording_size=(720, 1600), lite=True)
+    assert manifest["start"] == {"image": "start.png", "seconds": 1.2}
+    with Image.open(tmp_path / "start.png") as start, Image.open(tmp_path / "end.png") as end:
+        assert start.size == end.size and start.mode == "RGB"
+        assert ImageChops.difference(start, end).getbbox() is not None      # only the end has the Pro line
+    plain = videos.end_card(made, size=(1080, 1920), locale="en-US")
+    assert ImageChops.difference(plain, Image.open(tmp_path / "start.png")).getbbox() is None
+    # a line at 0.75 opacity is fainter than one at full, on RGB and RGBA alike
+    for mode in ("RGB", "RGBA"):
+        peaks = []
+        for opacity in (1.0, 0.75):
+            canvas = Image.new(mode, (400, 100), "black")
+            text.line(canvas, "Pro", 200, 10, 60, 380, opacity=opacity)
+            peaks.append(max(canvas.convert("L").getdata()))
+        assert peaks[0] == 255 and 180 < peaks[1] < 200
 
 
 def test_video_beat_takes_its_screen_and_overrides():

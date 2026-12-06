@@ -175,10 +175,14 @@ def line(
     locale: str | None = None,
     colour="white",
     align: str = "centre",
+    opacity: float = 1.0,
 ) -> float:
     """One line at ``size`` pixels, shrunk until it is no wider than ``width``,
-    centred on ``centre`` (or starting there, with ``align="left"``). Returns
-    the size it was set at."""
+    centred on ``centre`` (or starting there, with ``align="left"``), at
+    ``opacity`` over what is there. Returns the size it was set at."""
+    target = canvas
+    if opacity < 1:
+        canvas = Image.new("RGBA", target.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
     points = max(8, round(size))
     face = font(font_path, points, weight, locale)
@@ -187,4 +191,10 @@ def line(
         face = font(font_path, points, weight, locale)
     anchor = "ma" if align == "centre" else "la"
     draw.text((centre, top), words, font=face, fill=colour, anchor=anchor)
+    if canvas is not target:
+        canvas.putalpha(canvas.getchannel("A").point(lambda a: round(a * opacity)))
+        if target.mode == "RGBA":
+            target.alpha_composite(canvas)
+        else:
+            target.paste(canvas, (0, 0), canvas)
     return points
