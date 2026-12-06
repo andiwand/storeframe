@@ -101,7 +101,7 @@ def _video(args: argparse.Namespace) -> int:
         screens = [screen_from(entry, design.backgrounds, design.chips)]
     manifest = videos.write(design, args.out, size=size, kind=kind, device=device, locale=args.locale,
                             recording_size=args.recording_size, screens=screens, lite=args.lite,
-                            end=not args.no_end)
+                            end=not args.no_end, name=args.app_name)
     for beat in manifest["beats"]:
         box = beat["screen"]
         print(f"{Path(args.out) / beat['overlay']}  screen {box['w']}x{box['h']} at {box['x']},{box['y']}")
@@ -197,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     video.add_argument("--caption", help="one overlay with this caption, instead of the design's beats")
     video.add_argument("--screen", help="with --caption: the screen whose background and drawing to use")
     video.add_argument("--name", help="with --caption: the overlay's name")
+    video.add_argument("--app-name", help="the name on the start and end card, in place of brand.name "
+                       "(say for a Pro edition)")
     video.set_defaults(run=_video)
 
     banner = commands.add_parser("banners", help="feature graphic, App Store banners and In-App Event media")

@@ -155,8 +155,10 @@ def _bare(design: Design, screen: Screen, *, size, locale, recording_size, weigh
     return Overlay(screen.name, canvas, (x, y, w, h), caption, screen.extra.get("seconds"))
 
 
-def end_card(design: Design, *, size: tuple[int, int], locale: str, lite: bool = False) -> Image.Image:
-    """The last frame: logo, name, a line, and for the free app the Pro line. RGB."""
+def end_card(design: Design, *, size: tuple[int, int], locale: str, lite: bool = False,
+             name: str | None = None) -> Image.Image:
+    """The last frame: logo, name (``brand.name`` unless given), a line, and for
+    the free app the Pro line. RGB."""
     end = design.video.get("end", {})
     first = design.screens[0].background if design.screens else ("#5b9be0", "#3a6fb8")
     canvas = gradient(size, *design.background(end.get("background"), first))
@@ -173,7 +175,7 @@ def end_card(design: Design, *, size: tuple[int, int], locale: str, lite: bool =
         # as if a phone stood in the middle, so the scene keeps to the sides
         drawings.draw(canvas, end["drawing"], (width * 0.30, height * 0.25, width * 0.70, height * 0.80))
 
-    name = design.brand.get("name")
+    name = name or design.brand.get("name")
     line = design.text(end.get("line", design.brand.get("line")), locale)
     pro = design.text(end.get("pro_line"), locale) if lite else None
     mark = logo.load(design)
@@ -214,10 +216,12 @@ def write(
     screens: list[Screen] | None = None,
     lite: bool = False,
     end: bool = True,
+    name: str | None = None,
 ) -> dict[str, Any]:
     """Write ``overlay-<beat>.png`` per beat, ``end.png`` and ``video.json`` into ``out``.
 
-    Returns what ``video.json`` holds.
+    ``name`` replaces ``brand.name`` on the start and end card, say for a Pro
+    edition. Returns what ``video.json`` holds.
     """
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -240,12 +244,12 @@ def write(
             "ffmpeg_filter": made.ffmpeg_filter(),
         })
     if "start" in design.video and (design.brand or design.video.get("end")):
-        card = end_card(design, size=size, locale=locale, lite=False)
+        card = end_card(design, size=size, locale=locale, lite=False, name=name)
         path = out / "start.png"
         card.save(path, optimize=True)
         manifest["start"] = {"image": path.name, "seconds": (design.video["start"] or {}).get("seconds")}
     if end and (design.brand or design.video.get("end")):
-        card = end_card(design, size=size, locale=locale, lite=lite)
+        card = end_card(design, size=size, locale=locale, lite=lite, name=name)
         path = out / "end.png"
         card.save(path, optimize=True)
         manifest["end"] = {"image": path.name, "seconds": design.video.get("end", {}).get("seconds")}

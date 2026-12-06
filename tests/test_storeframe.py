@@ -246,6 +246,19 @@ def test_video_start_card_and_quiet_pro_line(tmp_path: Path):
         assert peaks[0] == 255 and 180 < peaks[1] < 200
 
 
+def test_video_app_name_on_both_cards(tmp_path: Path):
+    from PIL import ImageChops
+    made = full_design(video={**VIDEO, "start": {"seconds": 1}})
+    videos.write(made, tmp_path / "a", size=(886, 1920), kind="phone", device=None, recording_size=(720, 1600))
+    videos.write(made, tmp_path / "b", size=(886, 1920), kind="phone", device=None, recording_size=(720, 1600),
+                 name="Example Reader Pro")
+    for card in ("start.png", "end.png"):
+        with Image.open(tmp_path / "a" / card) as plain, Image.open(tmp_path / "b" / card) as pro:
+            assert ImageChops.difference(plain, pro).getbbox() is not None
+    named = videos.end_card(made, size=(886, 1920), locale="en-US", name="Example Reader Pro")
+    assert ImageChops.difference(named, Image.open(tmp_path / "b" / "end.png")).getbbox() is None
+
+
 def test_video_beat_takes_its_screen_and_overrides():
     beats = videos.beats(full_design())
     assert beats[0].background == full_design().screen("01-home").background
