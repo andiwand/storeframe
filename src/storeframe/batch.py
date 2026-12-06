@@ -75,7 +75,11 @@ def frame_directory(
                 continue
             with Image.open(path) as shot:
                 shot = shot.convert("RGB")
-                where = platforms.detect(platform, path.stem, shot.size)
+                try:
+                    where = platforms.detect(platform, path.stem, shot.size)
+                except platforms.UnknownShape as error:
+                    report.skipped.append((path, str(error)))
+                    continue
                 picture = render.screenshot(shot, design, screen, kind=where.kind, device=where.device,
                                             locale=locale, canvas_size=where.canvas)
             destination = target / path.name
@@ -124,8 +128,11 @@ def find_capture(design: Design, platform: str, folder: Path, name: str) -> Path
             if not (stem == candidate or stem.endswith(("-" + candidate, "_" + candidate))):
                 continue
             with Image.open(path) as shot:
-                if platforms.detect(platform, stem, shot.size).kind == phone:
-                    return path
+                try:
+                    if platforms.detect(platform, stem, shot.size).kind == phone:
+                        return path
+                except platforms.UnknownShape:
+                    continue
     return None
 
 

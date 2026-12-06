@@ -349,3 +349,39 @@ def test_bare_hole_stays_inside_its_box(tmp_path: Path):
     x, y, w, h = made.screen
     middle = y + h // 2
     assert made.image.getpixel((x - 1, middle))[3] == 255 and made.image.getpixel((x + w, middle))[3] == 255
+
+
+def test_duo_shapes_are_refused_not_framed_as_ipads(tmp_path: Path):
+    for size in ((1398, 2034), (2007, 2853)):
+        with pytest.raises(platforms.UnknownShape):
+            platforms.detect("ios", "iPhone Duo-01-home", size)
+    assert platforms.detect("ios", "iPhone 16 Plus-01-home", (1290, 2796)).kind == "iphone"
+    assert platforms.detect("android", "x-01-home", (1200, 2000)).kind == "tablet"
+    assert platforms.detect("ios", "ipad-01-home", (1398, 2034)).kind == "ipad"   # named: framed anyway
+    captured = tmp_path / "captured" / "en-US"
+    captured.mkdir(parents=True)
+    capture((1398 // 4, 2034 // 4)).save(captured / "iPhone Duo-01-home.png")
+    capture((1320 // 4, 2868 // 4)).save(captured / "iPhone 17 Pro Max-01-home.png")
+    report = storeframe.frame_directory(design("plain"), "ios", tmp_path / "captured", tmp_path / "out")
+    assert [p.name for p in report.written] == ["iPhone 17 Pro Max-01-home.png"]
+    assert "no ios device" in report.skipped[0][1]
+
+
+def test_word_check():
+    from storeframe import words
+    assert words.refused("Read for free") == ["free"]
+    assert words.refused("Freedom to edit") == []
+    assert words.refused("Nur 4,99 €") == ["a price"]
+    assert words.refused("無料で読む") == ["無料"]
+    d = design("plain", brand={"name": "Best Reader", "line": {"de-DE": "Kostenlos lesen."}})
+    problems = words.check(d)
+    assert len(problems) == 2 and "brand line de-DE" in problems[1]
+    assert words.check(full_design()) == []        # pro_line "Some tools need Pro." is fine
+
+
+def test_check_command(tmp_path: Path, capsys):
+    import json
+    spec = tmp_path / "design.json"
+    spec.write_text(json.dumps({"screens": [{"name": "a", "headline": {"en-US": ["The best", "reader."]}}]}))
+    assert cli.main(["check", str(spec)]) == 1
+    assert "says 'best'" in capsys.readouterr().err

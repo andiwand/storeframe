@@ -56,8 +56,13 @@ storeframe banners design.json --platform android ... --only featureGraphic --sw
 storeframe video design.json --size play   --platform android --recording-size 720x1600 --out video/
 storeframe video design.json --size iphone --platform ios --device none --recording-size 1320x2868 --out preview/
 
-storeframe devices          # the devices, platforms, styles, drawings and sizes there are
+storeframe check design.json   # "best", "free" or a price in any headline, caption or line? exits 1
+storeframe devices             # the devices, platforms, styles, drawings and sizes there are
 ```
+
+`frame`, `banners` and `video` warn about the same words. Both stores turn
+down "best", "#1", "free" and prices in store pictures; the check knows them in
+the stores' main languages.
 
 Each locale folder of the output is emptied first, so a renamed screen never
 leaves a stale picture behind for the upload to find. Without `--locale`
@@ -112,8 +117,10 @@ keeps Pillow as its only dependency. `storeframe.drawings` has the motifs
 
 A capture named `<kind>-<screen>.png` (`phone-01-path.png`) says which kind it
 is. Anything else, such as fastlane snapshot's `iPhone 17 Pro Max-01-path.png`,
-is matched to the device with the closest aspect ratio. The screen is the one
-whose name (or alias) the file name ends with.
+is matched to the device with the closest aspect ratio, and skipped (with a
+note in the report) if no device of the platform is within 5% of its shape, so
+a device storeframe does not draw yet, such as the iPhone Duo, is never framed
+as an iPad. The screen is the one whose name (or alias) the file name ends with.
 
 The devices are drawn from their real proportions: bezel width, how much of it is
 black glass versus metal, corner shape (near-circular on a Pixel, a continuous

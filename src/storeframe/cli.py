@@ -6,15 +6,30 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, banners, devices, drawings, platforms, render, styles
+from . import __version__, banners, devices, drawings, platforms, render, styles, words
 from . import video as videos
 from .batch import BANNERS, banners_directory, frame_directory
 from .design import Design
 from .text import MissingFont
 
 
+def _warn(design: Design) -> None:
+    for problem in words.check(design):
+        print(f"warning: {problem}", file=sys.stderr)
+
+
+def _check(args: argparse.Namespace) -> int:
+    design = Design.load(args.design)
+    problems = words.check(design)
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    print(f"{args.design}: {len(problems)} problem{'' if len(problems) == 1 else 's'}")
+    return 1 if problems else 0
+
+
 def _frame(args: argparse.Namespace) -> int:
     design = Design.load(args.design)
+    _warn(design)
     report = frame_directory(
         design, args.platform, args.captured, args.out,
         locales=args.locale, feature_graphic=args.feature_graphic, clean=not args.keep,
@@ -64,6 +79,7 @@ def _size(value: str) -> tuple[int, int]:
 
 def _video(args: argparse.Namespace) -> int:
     design = Design.load(args.design)
+    _warn(design)
     targets = platforms.get(args.platform)
     kind = args.kind or next(iter(targets))
     device = None if args.device == "none" else (args.device or (targets[kind].device if kind in targets
@@ -96,6 +112,7 @@ def _video(args: argparse.Namespace) -> int:
 
 def _banners(args: argparse.Namespace) -> int:
     design = Design.load(args.design)
+    _warn(design)
     if any("=" not in pair for pair in args.swap or []):
         raise ValueError("--swap takes SCREEN=OTHER, e.g. 04-edit=04-edit-lite")
     swap = dict(pair.split("=", 1) for pair in args.swap or [])
@@ -192,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="use another capture for a screen, e.g. 04-edit=04-edit-lite (repeatable)")
     banner.add_argument("-v", "--verbose", action="store_true")
     banner.set_defaults(run=_banners)
+
+    check = commands.add_parser("check", help="find words the stores turn down (best, free, prices) "
+                                              "in the design's text; exits 1 if there are any")
+    check.add_argument("design", type=Path)
+    check.set_defaults(run=_check)
 
     listing = commands.add_parser("devices", help="list devices, platforms, styles, drawings and sizes")
     listing.set_defaults(run=_devices)

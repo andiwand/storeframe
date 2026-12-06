@@ -30,6 +30,17 @@ PLATFORMS: dict[str, dict[str, Target]] = {
     },
 }
 
+# How far a capture's shape may be from its device's before it is refused rather
+# than framed in the wrong body. Real phones and tablets land within 4%; the
+# iPhone Duo's screens (1398x2034 outside, 2007x2853 inside) are 6-8% off an
+# iPad, and would come out as one.
+TOLERANCE = 0.05
+
+
+class UnknownShape(ValueError):
+    """A capture whose shape matches none of the platform's devices."""
+
+
 # Play's feature graphic, which is refused unless it is exactly this size.
 FEATURE_GRAPHIC = (1024, 500)
 FEATURE_GRAPHIC_NAME = "featureGraphic"
@@ -47,11 +58,18 @@ def detect(platform: str, stem: str, size: tuple[int, int]) -> Target:
 
     A file named ``<kind>-...`` (``phone-01-path.png``) says so itself; anything
     else (fastlane snapshot names such as ``iPhone 17 Pro Max-01-path.png``) is
-    matched by aspect ratio to the closest device of the platform.
+    matched by aspect ratio to the closest device of the platform, and refused
+    with ``UnknownShape`` if even that one is more than ``TOLERANCE`` off.
     """
     targets = get(platform)
     prefix = stem.split("-", 1)[0].lower()
     if prefix in targets:
         return targets[prefix]
     aspect = size[0] / size[1]
-    return min(targets.values(), key=lambda t: abs(devices.get(t.device).aspect - aspect))
+    closest = min(targets.values(), key=lambda t: abs(devices.get(t.device).aspect - aspect))
+    nominal = devices.get(closest.device).aspect
+    if abs(nominal - aspect) / nominal > TOLERANCE:
+        raise UnknownShape(
+            f"{stem}: {size[0]}x{size[1]} is no {platform} device storeframe draws "
+            f"(closest: {closest.device}); name it <kind>-... to frame it anyway")
+    return closest
