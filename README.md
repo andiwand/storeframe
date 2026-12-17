@@ -229,9 +229,10 @@ One JSON file per app describes its gallery:
 | `event` | `screens` (three: left, middle, right) and `background`; the first colour of the pair is used, flat |
 | `video` | `beats`: `name`, `caption` per locale, `seconds`, and `screen` to take its background, chips and drawing from (or its own); `end`: `background`, `drawing`, `line`, `pro_line`, and `pro_size` (of the width, 0.048), `pro_weight`, `pro_opacity` for it; `start`: `seconds`, for a start card (`--app-name` puts another name than `brand.name` on both cards) (the end card without `pro_line`, written as `start.png`); `weights` for the captions (`["Bold"]` by default) |
 
-Hindi, Japanese and Chinese headlines are set in a system font: Noto
+Hindi, Greek, Japanese, Korean and Chinese headlines are set in a system font: Noto
 (`fonts-noto-core`, `fonts-noto-cjk`) on Linux and the system fonts on macOS.
-Without one, framing stops with an error instead of drawing empty boxes in place of the text.
+Chinese is set in Traditional letterforms for `zh-Hant`, `zh-TW`, `zh-HK` and `zh-MO`,
+and in Simplified ones otherwise. Without one, framing stops with an error instead of drawing empty boxes in place of the text.
 
 ## Python
 

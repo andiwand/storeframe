@@ -421,3 +421,36 @@ def test_check_command(tmp_path: Path, capsys):
     spec.write_text(json.dumps({"screens": [{"name": "a", "headline": {"en-US": ["The best", "reader."]}}]}))
     assert cli.main(["check", str(spec)]) == 1
     assert "says 'best'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("locale", "script"),
+    [
+        ("de-DE", None),
+        ("ru", None),
+        ("hi-IN", "devanagari"),
+        ("ja-JP", "japanese"),
+        ("zh-CN", "chinese"),
+        ("zh-Hans", "chinese"),
+        ("zh", "chinese"),
+        ("zh-TW", "chinese-traditional"),
+        ("zh-Hant", "chinese-traditional"),
+        ("zh_HK", "chinese-traditional"),
+        ("zh-Hant-TW", "chinese-traditional"),
+        ("ko-KR", "korean"),
+        ("el-GR", "greek"),
+        ("el", "greek"),
+    ],
+)
+def test_script_of(locale, script):
+    assert text.script_of(locale) == script
+
+
+@pytest.mark.parametrize("locale", ["el-GR", "ko-KR", "zh-TW"])
+def test_new_scripts_find_a_font_or_say_which(locale):
+    try:
+        face = text.font(None, 40, "Bold", locale)
+    except text.MissingFont as error:
+        assert "install" in str(error)
+    else:
+        assert face.getname()[0] != "Nunito"

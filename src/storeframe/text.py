@@ -1,8 +1,9 @@
 """Headline fonts and fitting.
 
 The bundled font is Nunito (SIL Open Font License), a variable font covering
-Latin and Cyrillic. Scripts it cannot set are looked up on the system instead
-of bundled, since a CJK font is 10-16 MB per language.
+Latin and Cyrillic. Scripts it cannot set - Devanagari, Greek, Hangul and the
+Chinese and Japanese ones - are looked up on the system instead of bundled,
+since a CJK font is 10-16 MB per language.
 """
 
 from __future__ import annotations
@@ -19,13 +20,18 @@ from .layout import Layout
 BUNDLED_FONT = "Nunito[wght].ttf"
 
 # A candidate is (regular, bold, marker). The marker picks a face out of a .ttc
-# collection by family name, since face order in the Noto CJK collections is not fixed.
+# collection by its family and style names, since face order in the Noto CJK
+# collections is not fixed; a pair of markers picks one face per weight from a
+# collection that holds both.
+NOTO = "/usr/share/fonts/truetype/noto/NotoSans%s.ttf"
 NOTO_CJK = "/usr/share/fonts/opentype/noto/NotoSansCJK-%s.ttc"
 # The last resort on macOS: Hiragino and PingFang are downloadable rather than
 # installed, while this one has been in /Library/Fonts forever. One weight only.
 ARIAL_UNICODE = "/Library/Fonts/Arial Unicode.ttf"
 
-SCRIPTS: dict[str, tuple[str, list[tuple[str, str, str | None]]]] = {
+Marker = str | tuple[str, str] | None
+
+SCRIPTS: dict[str, tuple[str, list[tuple[str, str, Marker]]]] = {
     "devanagari": (
         "fonts-noto-core on Debian/Ubuntu, or Devanagari Sangam MN on macOS",
         [
@@ -55,10 +61,50 @@ SCRIPTS: dict[str, tuple[str, list[tuple[str, str, str | None]]]] = {
             (ARIAL_UNICODE, ARIAL_UNICODE, None),
         ],
     ),
+    # Taiwan and Hong Kong write other letterforms than the mainland: a Simplified
+    # face sets the same characters, but they read as foreign there.
+    "chinese-traditional": (
+        "fonts-noto-cjk on Debian/Ubuntu, or PingFang or Heiti on macOS",
+        [
+            (NOTO_CJK % "Regular", NOTO_CJK % "Bold", "TC"),
+            ("/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/PingFang.ttc", "TC"),
+            ("/System/Library/Fonts/STHeiti Light.ttc",
+             "/System/Library/Fonts/STHeiti Medium.ttc", "TC"),
+        ],
+    ),
+    "korean": (
+        "fonts-noto-cjk on Debian/Ubuntu, or Apple SD Gothic Neo on macOS",
+        [
+            (NOTO_CJK % "Regular", NOTO_CJK % "Bold", "KR"),
+            ("/System/Library/Fonts/AppleSDGothicNeo.ttc",
+             "/System/Library/Fonts/AppleSDGothicNeo.ttc", ("NeoRegular", "NeoBold")),
+        ],
+    ),
+    # SF Rounded is the nearest thing to Nunito that has Greek.
+    "greek": (
+        "fonts-noto-core on Debian/Ubuntu; macOS has SF Rounded",
+        [
+            (NOTO % "-Regular", NOTO % "-Bold", None),
+            ("/System/Library/Fonts/SFNSRounded.ttf", "/System/Library/Fonts/SFNSRounded.ttf", None),
+            ("/System/Library/Fonts/Supplemental/Arial.ttf",
+             "/System/Library/Fonts/Supplemental/Arial Bold.ttf", None),
+        ],
+    ),
 }
 
 # Language subtag -> script that needs a system font.
-WRITTEN_IN = {"hi": "devanagari", "ja": "japanese", "zh": "chinese"}
+WRITTEN_IN = {
+    "el": "greek",
+    "hi": "devanagari",
+    "ja": "japanese",
+    "ko": "korean",
+    "zh": "chinese",
+}
+
+# Chinese written in Traditional letters: by script, or by the regions that use them.
+TRADITIONAL = {"hant", "tw", "hk", "mo"}
+
+BOLD = ("bold", "black", "extrabold")
 
 
 class MissingFont(RuntimeError):
@@ -72,13 +118,17 @@ def bundled_font() -> Path:
 def script_of(locale: str | None) -> str | None:
     if not locale:
         return None
-    return WRITTEN_IN.get(locale.replace("_", "-").split("-")[0].lower())
+    language, *rest = locale.replace("_", "-").lower().split("-")
+    script = WRITTEN_IN.get(language)
+    if script == "chinese" and TRADITIONAL.intersection(rest):
+        return "chinese-traditional"
+    return script
 
 
 def _face_in(path: str, size: int, marker: str | None) -> ImageFont.FreeTypeFont:
     if marker is None:
         return ImageFont.truetype(path, size)
-    for index in range(12):
+    for index in range(20):
         try:
             found = ImageFont.truetype(path, size, index=index)
         except (OSError, ValueError):
@@ -102,8 +152,11 @@ def font(path: str | None, size: int, weight: str, locale: str | None = None) ->
     else:
         wanted, candidates = SCRIPTS[script]
         found = None
+        heavy = weight.lower() in BOLD
         for regular, bold, marker in candidates:
-            candidate = bold if weight.lower() in ("bold", "black", "extrabold") else regular
+            candidate = bold if heavy else regular
+            if isinstance(marker, tuple):
+                marker = marker[1] if heavy else marker[0]
             if not Path(candidate).exists():
                 continue
             try:
@@ -119,7 +172,13 @@ def font(path: str | None, size: int, weight: str, locale: str | None = None) ->
     try:
         found.set_variation_by_name(weight)
     except (OSError, ValueError, AttributeError):
-        pass  # not a variable font: it is already the weight its file says
+        # not a variable font, so it is already the weight its file says; or a
+        # variable one that names its weights otherwise, where Bold is the safe heavy
+        if script is not None and weight.lower() in BOLD:
+            try:
+                found.set_variation_by_name("Bold")
+            except (OSError, ValueError, AttributeError):
+                pass
 
     return found
 
