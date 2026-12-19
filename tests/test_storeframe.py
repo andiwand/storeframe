@@ -470,3 +470,11 @@ def test_a_latin_name_looks_the_same_in_hindi():
         return canvas.tobytes()
 
     assert drawn("hi-IN") == drawn("en-US")
+
+
+def test_hindi_has_a_bold():
+    try:
+        face = text.font(None, 40, "Bold", "hi-IN")
+    except text.MissingFont:
+        pytest.skip("no Hindi font here")
+    assert face.getname()[1] == "Bold"

@@ -39,8 +39,8 @@ SCRIPTS: dict[str, tuple[str, list[tuple[str, str, Marker]]]] = {
             ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
              "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf", None),
             ("/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc",
-             "/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc", None),
-            ("/System/Library/Fonts/Kohinoor.ttc", "/System/Library/Fonts/Kohinoor.ttc", None),
+             "/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc", ("Regular", "Bold")),
+            ("/System/Library/Fonts/Kohinoor.ttc", "/System/Library/Fonts/Kohinoor.ttc", ("Regular", "Bold")),
         ],
     ),
     "japanese": (
