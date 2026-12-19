@@ -230,7 +230,8 @@ One JSON file per app describes its gallery:
 | `video` | `beats`: `name`, `caption` per locale, `seconds`, and `screen` to take its background, chips and drawing from (or its own); `end`: `background`, `drawing`, `line`, `pro_line`, and `pro_size` (of the width, 0.048), `pro_weight`, `pro_opacity` for it; `start`: `seconds`, for a start card (`--app-name` puts another name than `brand.name` on both cards) (the end card without `pro_line`, written as `start.png`); `weights` for the captions (`["Bold"]` by default) |
 
 Hindi, Greek, Japanese, Korean and Chinese headlines are set in a system font: Noto
-(`fonts-noto-core`, `fonts-noto-cjk`) on Linux and the system fonts on macOS.
+(`fonts-noto-core`, `fonts-noto-cjk`) on Linux and the system fonts on macOS. Latin words
+in a Hindi headline keep the design's font, since the Hindi one has no Latin letters.
 Chinese is set in Traditional letterforms for `zh-Hant`, `zh-TW`, `zh-HK` and `zh-MO`,
 and in Simplified ones otherwise. Without one, framing stops with an error instead of drawing empty boxes in place of the text.
 
