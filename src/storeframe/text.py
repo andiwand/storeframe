@@ -9,6 +9,7 @@ since a CJK font is 10-16 MB per language.
 from __future__ import annotations
 
 import functools
+import re
 from collections.abc import Sequence
 from importlib import resources
 from pathlib import Path
@@ -104,6 +105,10 @@ WRITTEN_IN = {
 # Chinese written in Traditional letters: by script, or by the regions that use them.
 TRADITIONAL = {"hant", "tw", "hk", "mo"}
 
+# Scripts whose system font has no Latin letters; those are set in the design font.
+WITHOUT_LATIN = {"devanagari"}
+LATIN = re.compile(r"([!-~]*[A-Za-z0-9][!-~]*)")
+
 BOLD = ("bold", "black", "extrabold")
 
 
@@ -183,6 +188,37 @@ def font(path: str | None, size: int, weight: str, locale: str | None = None) ->
     return found
 
 
+Run = tuple[str, ImageFont.FreeTypeFont]
+
+
+def _runs(words: str, path: str | None, size: int, weight: str, locale: str | None) -> list[Run]:
+    """``words`` in stretches of one font each: a Hindi line holding "PDF" or
+    ".docx" takes two, since the Devanagari font would draw those as boxes."""
+    if script_of(locale) not in WITHOUT_LATIN:
+        return [(words, font(path, size, weight, locale))]
+    # split() on one group alternates: what is around the Latin, then the Latin
+    return [(part, font(path, size, weight, None if index % 2 else locale))
+            for index, part in enumerate(LATIN.split(words)) if part]
+
+
+def _length(draw: ImageDraw.ImageDraw, runs: Sequence[Run]) -> float:
+    return sum(draw.textlength(part, font=face) for part, face in runs)
+
+
+def _draw(draw: ImageDraw.ImageDraw, x: float, top: float, runs: Sequence[Run], colour, centred=True) -> None:
+    if len(runs) == 1:
+        (words, face), = runs
+        draw.text((x, top), words, font=face, fill=colour, anchor="ma" if centred else "la")
+        return
+    # on one baseline, under the tallest font
+    baseline = top + max((face.getmetrics()[0] for _, face in runs), default=0)
+    if centred:
+        x -= _length(draw, runs) / 2
+    for part, face in runs:
+        draw.text((x, baseline), part, font=face, fill=colour, anchor="ls")
+        x += draw.textlength(part, font=face)
+
+
 def headline(
     canvas: Image.Image,
     lines: Sequence[str],
@@ -206,18 +242,18 @@ def headline(
     line_weights = [weights[min(i, len(weights) - 1)] for i in range(len(lines))]
     draw = ImageDraw.Draw(canvas)
 
-    def faces_at(points: int) -> list[ImageFont.FreeTypeFont]:
-        return [font(font_path, points, weight, locale) for weight in line_weights]
+    def set_at(points: int) -> list[list[Run]]:
+        return [_runs(line, font_path, points, weight, locale) for line, weight in zip(lines, line_weights)]
 
-    faces = faces_at(size)
-    while size > 8 and max(draw.textlength(line, font=face) for line, face in zip(lines, faces)) > allowed:
+    rows = set_at(size)
+    while size > 8 and max(_length(draw, runs) for runs in rows) > allowed:
         size -= 2
-        faces = faces_at(size)
+        rows = set_at(size)
 
     middle = layout.headline_middle * width
     y = layout.headline_top * height
-    for line, face in zip(lines, faces):
-        draw.text((middle, y), line, font=face, fill=colour, anchor="ma")
+    for runs in rows:
+        _draw(draw, middle, y, runs, colour)
         y += size * layout.headline_leading
 
 
@@ -244,12 +280,11 @@ def line(
         canvas = Image.new("RGBA", target.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
     points = max(8, round(size))
-    face = font(font_path, points, weight, locale)
-    while points > 8 and draw.textlength(words, font=face) > width:
+    runs = _runs(words, font_path, points, weight, locale)
+    while points > 8 and _length(draw, runs) > width:
         points -= 1
-        face = font(font_path, points, weight, locale)
-    anchor = "ma" if align == "centre" else "la"
-    draw.text((centre, top), words, font=face, fill=colour, anchor=anchor)
+        runs = _runs(words, font_path, points, weight, locale)
+    _draw(draw, centre, top, runs, colour, centred=align == "centre")
     if canvas is not target:
         canvas.putalpha(canvas.getchannel("A").point(lambda a: round(a * opacity)))
         if target.mode == "RGBA":

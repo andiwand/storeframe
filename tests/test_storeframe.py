@@ -454,3 +454,19 @@ def test_new_scripts_find_a_font_or_say_which(locale):
         assert "install" in str(error)
     else:
         assert face.getname()[0] != "Nunito"
+
+
+def test_latin_in_hindi_is_set_in_the_design_font(monkeypatch):
+    monkeypatch.setattr(text, "font", lambda path, size, weight, locale=None: locale)
+    runs = text._runs(".docx, .xlsx और PDFको", None, 40, "Bold", "hi-IN")
+    assert runs == [(".docx,", None), (" ", "hi-IN"), (".xlsx", None), (" और ", "hi-IN"),
+                    ("PDF", None), ("को", "hi-IN")]
+
+
+def test_a_latin_name_looks_the_same_in_hindi():
+    def drawn(locale):
+        canvas = Image.new("RGB", (600, 100))
+        text.line(canvas, "OpenDocument", 300, 10, 60, 600, weight="Bold", locale=locale)
+        return canvas.tobytes()
+
+    assert drawn("hi-IN") == drawn("en-US")
